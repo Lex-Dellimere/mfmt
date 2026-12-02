@@ -1,0 +1,13 @@
+import "mbuild/api";
+
+fn project() {
+  mb_package("mfmt", "0.1.0");
+  mb_meta("description", "a formatter for Mettle");
+  mb_import_root("src");
+  mb_bin("mfmt", "src/mfmt.mettle");
+  mb_test_bin("fmt", "tests/fmt.mettle");
+  mb_test_bin("lex", "tests/lex.mettle");
+}
+
+fn deps() {
+}

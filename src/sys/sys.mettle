@@ -1,0 +1,3 @@
+// picks the platform layer
+import "mfmt/sys/linux" if linux;
+import "mfmt/sys/windows" if windows;
