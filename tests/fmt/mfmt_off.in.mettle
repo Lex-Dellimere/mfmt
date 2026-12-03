@@ -1,0 +1,27 @@
+import "std/io";
+
+struct Pool {
+  make: fn(rawptr) -> int32* with alloc, syscall;
+}
+
+fn draw(x: int32)   {
+    var m: float32[6] = [
+    // mfmt off
+         1.0, 0.0,   0.0,
+         0.0, 1.0,  -1.0
+    // mfmt on
+    ];
+  begin(x);
+    // mfmt off
+      label(  x );
+      begin(x);
+          label(x);
+      end(x);
+    // mfmt on
+  end(x)   ;
+    println("{m[0]}");
+}
+
+fn begin(x: int32) { }
+fn end(x: int32) { }
+fn label(x: int32) { }

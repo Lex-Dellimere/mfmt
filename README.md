@@ -51,7 +51,8 @@ fn scale(p: Point*, k: int32) -> int32 {
 ```
 
 mfmt has one style and no options. [docs/format.md](docs/format.md) has the
-rules. A file with an unterminated string or comment is left alone.
+rules. A file with an unterminated string or comment is left alone, and so
+are the lines between `// mfmt off` and `// mfmt on`.
 
 In an editor, [mlsp](https://github.com/Lex-Dellimere/mlsp) formats through
 the same code.
@@ -62,7 +63,7 @@ the same code.
 mbuild test
 ```
 
-`fmt` checks 65 pairs of input and expected output under `tests/fmt`. `lex`
+`fmt` checks 66 pairs of input and expected output under `tests/fmt`. `lex`
 checks that the lexer loses no byte of the files under `tests`.
 
 Over 2082 files of the Mettle tree, formatting leaves the compiler's AST

@@ -629,6 +629,45 @@ fn put_unit(f: Fmt*, i: int64, j: int64) {
   }
 }
 
+fn is_switch(f: Fmt*, i: int64, word: string) -> bool {
+  var t: Tok* = tok_at(f, i);
+  if (t->kind != T_LINE_COMMENT) {
+    return false;
+  }
+  var body: string = s_trim(s_from(tok_text(f->text, t), 2));
+  return s_starts(body, "mfmt ") && s_eq(s_from(body, 5), word);
+}
+
+// formats the tokens of an off region to keep the bracket state, then puts
+// the region back exactly as written
+fn put_verbatim(f: Fmt*, first: int64, last: int64) {
+  var out_from: int64 = f->out->len;
+  var src_from: int64 = tok_end(tok_at(f, first - 1));
+  var i: int64 = first;
+  while (i <= last) {
+    var j: int64 = unit_end(f->toks, i);
+    put_unit(f, i, j);
+    i = j + 1;
+  }
+
+  f->out->len = out_from;
+  var src_to: int64 = tok_end(tok_at(f, last));
+  buf_bytes(f->out, &f->text.chars[src_from], src_to - src_from);
+  i = first;
+  while (i <= last) {
+    f->out_at[i] = out_from + tok_end(tok_at(f, i - 1)) - src_from;
+    i = i + 1;
+  }
+
+  var k: int64 = f->out->len;
+  while (k > out_from && f->out->data[k - 1] != (uint8)10) {
+    k = k - 1;
+  }
+  if (k > out_from) {
+    f->line_start = k;
+  }
+}
+
 fn write_all(f: Fmt*) {
   var t: Toks* = f->toks;
   if (t->n == 0) {
@@ -647,6 +686,16 @@ fn write_all(f: Fmt*) {
     var j: int64 = unit_end(t, i);
     put_unit(f, i, j);
     i = j + 1;
+    if (i < t->n && is_switch(f, j, "off")) {
+      var on: int64 = i;
+      while (on < t->n && !is_switch(f, on, "on")) {
+        on = on + 1;
+      }
+      if (on > i) {
+        put_verbatim(f, i, on - 1);
+      }
+      i = on;
+    }
   }
 
   f->out_at[t->n] = f->out->len;

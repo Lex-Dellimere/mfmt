@@ -529,7 +529,8 @@ fn is_pointer_star(scan: Scan*, k: int64) -> bool {
 
   if (after < scan->count && scan->tok[after].nl == 0 &&
       !tok_is_comment(&scan->tok[after])) {
-    return is_punct(scan, after, ",);=>{{]");
+    return is_punct(scan, after, ",);=>{{]") ||
+           is_word_in(scan, after, "with forbids requires provides where");
   }
 
   return in_type_position(scan, first);

@@ -93,6 +93,24 @@ fn scale(p: Point*, k: int32) -> int32 {
 Where mfmt cannot tell what a token is, it leaves the spacing as you wrote
 it. That covers a `*` or `&` at the start of a line and the `? :` pair.
 
+## Turning it off
+
+Lines between a `// mfmt off` comment and a `// mfmt on` comment stay as you
+wrote them. Use it for tables aligned in columns and for code indented to
+show structure the brackets do not, such as the calls between a begin and
+an end call.
+
+```mettle
+var m: float32[6] = [
+  // mfmt off
+     1.0, 0.0,   0.0,
+     0.0, 1.0,  -1.0
+  // mfmt on
+];
+```
+
+Without a `// mfmt on`, the rest of the file stays as written.
+
 ## What is never touched
 
 The inside of string and character literals, including the code inside
