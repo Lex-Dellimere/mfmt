@@ -91,7 +91,7 @@ fn scale(p: Point*, k: int32) -> int32 {
 ```
 
 Where mfmt cannot tell what a token is, it leaves the spacing as you wrote
-it. That covers a `*` or `&` at the start of a line and the `? :` pair.
+it. That covers a `*` or `&` at the start of a line.
 
 ## Turning it off
 

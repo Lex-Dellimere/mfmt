@@ -1,8 +1,13 @@
 # mfmt
 
 mfmt formats [Mettle](https://github.com/The-Mettle-Project/Mettle) source.
-It changes whitespace only and keeps your line breaks, so a formatted
-program compiles to the same thing. It is written in Mettle.
+It changes whitespace only and keeps your line breaks. It is written in
+Mettle.
+
+A program built with `--no-crash-report` is the same byte for byte before
+and after formatting. The crash report a build includes by default records the
+line each function starts on, so those numbers change when formatting moves
+a function to another line.
 
 ## Install
 
