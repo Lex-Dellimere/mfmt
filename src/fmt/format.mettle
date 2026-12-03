@@ -338,6 +338,10 @@ fn prev_continues(f: Fmt*) -> bool {
   if (prev > 0 && s_eq(w, ">") && punct_byte(f, prev - 1) == 62) {
     return tok_end(tok_at(f, prev - 1)) == tok_at(f, prev)->start;
   }
+  // a trailing * continues only as multiplication, never as a pointer type
+  if (s_eq(w, "*")) {
+    return (int32)f->gaps[prev] == G_ONE;
+  }
 
   return false;
 }

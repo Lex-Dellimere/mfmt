@@ -1,0 +1,12 @@
+fn f(a: int32, b: int32) -> int32 {
+  var x: int32 = a *
+      b;
+  var y: int32 = a *
+      b;
+  return x + y;
+}
+
+struct Node {
+  next: Node*
+  val: int32
+}

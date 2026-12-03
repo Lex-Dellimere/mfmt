@@ -7,9 +7,9 @@ const SCALE: int32 = 3;
 fn scale(n: Node*, k: int32, xs: int32*) -> int64 {
   var wide: int64 = (int64)k;
   var a: int64 = (int64)n->val *
-  wide;
+      wide;
   var b: int64 = (int64)xs[0] *
-  wide;
+      wide;
   return a + b;
 }
 

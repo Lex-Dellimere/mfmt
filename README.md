@@ -62,7 +62,7 @@ the same code.
 mbuild test
 ```
 
-`fmt` checks 64 pairs of input and expected output under `tests/fmt`. `lex`
+`fmt` checks 65 pairs of input and expected output under `tests/fmt`. `lex`
 checks that the lexer loses no byte of the files under `tests`.
 
 Over 2082 files of the Mettle tree, formatting leaves the compiler's AST
