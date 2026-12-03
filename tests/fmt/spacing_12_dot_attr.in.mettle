@@ -1,6 +1,10 @@
 struct P { x: int32; y: int32; }
 
 @ inline  fn sq(v: int32) -> int32 { return v * v; }
+@inline! fn cube(v: int32) -> int32 { return v * v * v; }
+@ inline!  fn quad(v: int32) -> int32 { return sq(v) * sq(v); }
+@inline!
+fn quint(v: int32) -> int32 { return quad(v) * v; }
 
 fn main() -> int32 {
   var p: P = { x: 1, y: 2 };
@@ -11,5 +15,11 @@ fn main() -> int32 {
   var t: int32 = 0;
   for i in 0..3 { t = t + xs[i]; }
   for j in 0 .. p . y { t = t + j; }
-  return a + b + c + t + sq(2);
+  for k in 1..=3 { t = t + k; }
+  for m in 0 ..= p . y { t = t + m; }
+  for n: int32 in a..=b+1 { t = t + n; }
+  for q in 1.. =2 { t = t + q; }
+  for r in -1..=  0 { t = t + r; }
+  comptime for u in 0..=1 { t = t + 1; }
+  return a + b + c + t + sq(2) + cube(2) + quint(1);
 }

@@ -3,6 +3,21 @@ fn mx(a: int32, b: int32) -> int32 {
   return b;
 }
 
+fn flag(a: int32, b: int32) -> int32 {
+  if (a) - b > 0 { return 1; }
+  if (a)-b > 1 { return 2; }
+  return 0;
+}
+
+fn label(n: int32) -> int32 {
+  var r = found: {
+    if (n < 0) { break found -1; }
+    if (n == 0) { break found 0; }
+    n * 2
+  };
+  r + 1
+}
+
 fn main() -> int32 {
   var xs: int32[3] = [1, 2, 3];
   var a: int32 = 4;

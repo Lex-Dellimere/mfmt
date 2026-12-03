@@ -1,0 +1,10 @@
+fn f() {
+  count := 5;
+  count:=6;
+  1 => return 1,
+  var p: float32 global align(16)* = (float32 global align(16)*) &rows[offset];
+  var q: uint32 shared stream* = (uint32 shared stream*)  &x[0];
+  var r: uint8* = (uchar*) & x;
+  var s: uint8* = (uint*)-1;
+  return html"""<p class="who">x</p>""";
+}

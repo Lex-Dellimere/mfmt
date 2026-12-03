@@ -62,7 +62,7 @@ the same code.
 mbuild test
 ```
 
-`fmt` checks 60 pairs of input and expected output under `tests/fmt`. `lex`
+`fmt` checks 64 pairs of input and expected output under `tests/fmt`. `lex`
 checks that the lexer loses no byte of the files under `tests`.
 
 Over 2082 files of the Mettle tree, formatting leaves the compiler's AST
@@ -72,7 +72,7 @@ unchanged and a second run changes nothing.
 
 `mbuild build -t windows` builds `mfmt.exe`. It needs a Windows `mettle.exe`
 built from the current Mettle source, named in `MBUILD_METTLE_WINDOWS`.
-Under wine, `mfmt.exe` passes the 262 formatter checks. It has not been run
+Under wine, `mfmt.exe` passes the formatter checks. It has not been run
 on a Windows machine.
 
 ## What doesn't work yet

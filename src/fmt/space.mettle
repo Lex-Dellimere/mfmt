@@ -10,6 +10,7 @@ export const G_ONE = 2;
 const MARK_GENERIC_OPEN = 1;
 const MARK_GENERIC_CLOSE = 2;
 const MARK_CAST_CLOSE = 4;
+const MARK_FOR_IN = 8;
 
 const ROLE_POINTER = 0;
 const ROLE_BINARY = 1;
@@ -18,12 +19,15 @@ const ROLE_UNCLEAR = 3;
 
 const KEYWORDS_1 = "asm barrier break case const continue default defer";
 const KEYWORDS_2 = "dispatch else enum errdefer export extern fn for if";
-const KEYWORDS_3 = "impl import import_str in match method new private";
+const KEYWORDS_3 = "impl import import_str match method new private";
 const KEYWORDS_4 = "return struct switch trait var where while workgroup";
-const BUILTIN_TYPES_1 = "int8 int16 int32 int64 uint8 uint16 uint32 uint64";
-const BUILTIN_TYPES_2 = "float32 float64 string bool char cstring rawptr";
-const SPACE_BEFORE_PAREN_1 = "if while for switch match return in case else";
-const SPACE_BEFORE_PAREN_2 = "defer errdefer where";
+const RESERVED_TYPES_1 = "int8 int16 int32 int64 uint8 uint16 uint32 uint64";
+const RESERVED_TYPES_2 = "float32 float64 string";
+const CONTEXTUAL_TYPES = "bool char cstring rawptr";
+const QUALIFIERS = "volatile const";
+const SPACE_WORDS = "global shared constant local";
+const SPACE_BEFORE_PAREN_1 = "if while for switch match return case else";
+const SPACE_BEFORE_PAREN_2 = "defer errdefer where break";
 const CONTROL_WORDS = "if while for switch match where fn";
 const DECLARATION_WORDS = "fn method rewrite kernel";
 const MERGING_PAIRS_1 = "-> .. == != <= >= += -= *= /= %= &= |= ^=";
@@ -59,9 +63,13 @@ fn is_keyword_text(word: string) -> bool {
          list_has_word(KEYWORDS_3, word) || list_has_word(KEYWORDS_4, word);
 }
 
+fn is_reserved_type_text(word: string) -> bool {
+  return list_has_word(RESERVED_TYPES_1, word) ||
+         list_has_word(RESERVED_TYPES_2, word);
+}
+
 fn is_builtin_type_text(word: string) -> bool {
-  return list_has_word(BUILTIN_TYPES_1, word) ||
-         list_has_word(BUILTIN_TYPES_2, word);
+  return is_reserved_type_text(word) || list_has_word(CONTEXTUAL_TYPES, word);
 }
 
 fn text_of(scan: Scan*, k: int64) -> string {
@@ -95,7 +103,8 @@ fn is_word_in(scan: Scan*, k: int64, list: string) -> bool {
 }
 
 fn is_keyword(scan: Scan*, k: int64) -> bool {
-  return has_kind(scan, k, T_IDENT) && is_keyword_text(text_of(scan, k));
+  return has_kind(scan, k, T_IDENT) &&
+         (is_keyword_text(text_of(scan, k)) || has_mark(scan, k, MARK_FOR_IN));
 }
 
 fn is_word(scan: Scan*, k: int64, word: string) -> bool {
@@ -131,6 +140,37 @@ fn next_code(scan: Scan*, k: int64) -> int64 {
     return -1;
   }
   return j;
+}
+
+fn is_loop_header_token(scan: Scan*, k: int64) -> bool {
+  return has_kind(scan, k, T_IDENT) || has_kind(scan, k, T_NUM) ||
+         is_punct(scan, k, ":*[]<>,.");
+}
+
+// `in` is a plain name except in `for name: type in`
+fn is_for_in(scan: Scan*, k: int64) -> bool {
+  if (!is_word(scan, k, "in")) {
+    return false;
+  }
+
+  var first: int64 = prev_code(scan, k);
+  var j: int64 = first;
+  while (is_loop_header_token(scan, j) && !is_word(scan, j, "in")) {
+    if (is_word(scan, j, "for")) {
+      return j < first;
+    }
+    j = prev_code(scan, j);
+  }
+
+  return false;
+}
+
+fn mark_for_in(scan: Scan*) {
+  for k: int64 in 1..scan->count {
+    if (is_for_in(scan, k)) {
+      scan->marks[k] = scan->marks[k] | (uint8)MARK_FOR_IN;
+    }
+  }
 }
 
 fn match_brackets(scan: Scan*) {
@@ -179,8 +219,14 @@ fn is_shift_pieces(scan: Scan*, k: int64) -> bool {
           is_punct_pair(scan, k + 1, ">=")));
 }
 
+fn is_qualifier_dot(scan: Scan*, k: int64) -> bool {
+  return is_punct(scan, k, ".") && has_kind(scan, k - 1, T_IDENT) &&
+         has_kind(scan, k + 1, T_IDENT);
+}
+
 fn find_generic_close(scan: Scan*, i: int64) -> int64 {
   var depth: int64 = 1;
+  var bounded: bool = false;
   var j: int64 = i + 1;
   while (j < scan->count && scan->tok[j].nl == 0) {
     if (is_punct(scan, j, "<")) {
@@ -190,7 +236,10 @@ fn find_generic_close(scan: Scan*, i: int64) -> int64 {
       if (depth == 0) {
         return j;
       }
-    } else if (!is_type_token(scan, j)) {
+    } else if (is_punct(scan, j, ":")) {
+      bounded = true;
+    } else if (!is_type_token(scan, j) && !is_qualifier_dot(scan, j) &&
+               !(bounded && is_punct(scan, j, "+"))) {
       return -1;
     }
     j = j + 1;
@@ -237,8 +286,74 @@ fn looks_like_type(scan: Scan*, j: int64) -> bool {
           (i < slen(name) || slen(name) == 1));
 }
 
-// the token after the type that starts at j, or -1
-fn end_of_type(scan: Scan*, j: int64) -> int64 {
+fn skip_qualifiers(scan: Scan*, j: int64) -> int64 {
+  var k: int64 = j;
+  while (is_word_in(scan, k, QUALIFIERS)) {
+    k = k + 1;
+  }
+  return k;
+}
+
+// skips a device address space, stream and align(N) after a type name
+fn skip_space_words(scan: Scan*, j: int64) -> int64 {
+  var k: int64 = j;
+  if (is_word_in(scan, k, SPACE_WORDS)) {
+    k = k + 1;
+  }
+  if (is_word(scan, k, "stream")) {
+    k = k + 1;
+  }
+  if (is_word(scan, k, "align") && is_punct(scan, k + 1, "(") &&
+      scan->partner[k + 1] >= 0) {
+    k = scan->partner[k + 1] + 1;
+  }
+  return k;
+}
+
+// the last name of a qualified name such as lib.Box
+fn end_of_name(scan: Scan*, j: int64) -> int64 {
+  var k: int64 = j;
+  while (is_punct(scan, k + 1, ".") && has_kind(scan, k + 2, T_IDENT) &&
+         !looks_like_type(scan, k)) {
+    k = k + 2;
+  }
+  return k;
+}
+
+// skips stars, [] and for a builtin type name also [N]
+fn skip_suffixes(scan: Scan*, start: int64, sized: bool) -> int64 {
+  var k: int64 = start;
+  while (true) {
+    if (is_punct(scan, k, "*")) {
+      k = k + 1;
+    } else if (is_punct(scan, k, "[") && is_punct(scan, k + 1, "]")) {
+      k = k + 2;
+    } else if (sized && is_punct(scan, k, "[") &&
+               has_kind(scan, k + 1, T_NUM) && is_punct(scan, k + 2, "]")) {
+      k = k + 3;
+    } else {
+      return k;
+    }
+  }
+  return k;
+}
+
+// the token after a parenthesized type with a star or [] after it, or -1
+fn end_of_group_type(scan: Scan*, open: int64) -> int64 {
+  var close: int64 = scan->partner[open];
+  if (close < 0 || end_of_type(scan, open + 1) != close ||
+      !is_punct(scan, close + 1, "*[")) {
+    return -1;
+  }
+  return skip_suffixes(scan, close + 1, false);
+}
+
+// the token after the type that starts at start, or -1
+fn end_of_type(scan: Scan*, start: int64) -> int64 {
+  var j: int64 = skip_qualifiers(scan, start);
+  if (is_punct(scan, j, "(")) {
+    return end_of_group_type(scan, j);
+  }
   if (!has_kind(scan, j, T_IDENT)) {
     return -1;
   }
@@ -255,19 +370,23 @@ fn end_of_type(scan: Scan*, j: int64) -> int64 {
     return k;
   }
 
-  if (!looks_like_type(scan, j)) {
-    return -1;
-  }
-
+  var name: int64 = j;
+  j = end_of_name(scan, j);
+  k = j + 1;
   if (has_mark(scan, k, MARK_GENERIC_OPEN)) {
     k = scan->partner[k] + 1;
   }
-  while (is_punct(scan, k, "*") ||
-         (is_punct(scan, k, "[") && is_punct(scan, k + 1, "]"))) {
-    if (is_punct(scan, k, "[")) {
-      k = k + 1;
-    }
-    k = k + 1;
+  k = skip_space_words(scan, k);
+
+  // a name that does not look like a type needs a star, as in (void*)
+  if (!looks_like_type(scan, j) && !is_punct(scan, k, "*")) {
+    return -1;
+  }
+  k = skip_suffixes(scan, k, is_builtin_type_text(text_of(scan, j)));
+
+  // a bare lib.Name may be an enum variant, so it is no cast type
+  if (j > name && k == j + 1) {
+    return -1;
   }
 
   return k;
@@ -301,6 +420,7 @@ fn scan_new(text: string, toks: Toks*) -> Scan* {
 
   match_brackets(scan);
   mark_generics(scan);
+  mark_for_in(scan);
 
   for k: int64 in 0..toks->n {
     if (is_punct(scan, k, ")") && scan->partner[k] >= 0 &&
@@ -313,10 +433,20 @@ fn scan_new(text: string, toks: Toks*) -> Scan* {
   return scan;
 }
 
+fn is_type_argument_edge(scan: Scan*, k: int64) -> bool {
+  return is_word_in(scan, k, CONTEXTUAL_TYPES) &&
+         (is_punct(scan, prev_code(scan, k), "<") ||
+          is_punct(scan, next_code(scan, k), ">"));
+}
+
+fn is_type_word(scan: Scan*, k: int64) -> bool {
+  return is_reserved_type_text(text_of(scan, k)) ||
+         is_type_argument_edge(scan, k);
+}
+
 fn ends_operand(scan: Scan*, p: int64) -> bool {
   if (has_kind(scan, p, T_IDENT)) {
-    return !is_keyword_text(text_of(scan, p)) &&
-           !is_builtin_type_text(text_of(scan, p));
+    return !is_keyword(scan, p) && !is_type_word(scan, p);
   }
   if (has_kind(scan, p, T_STR_BEGIN)) {
     return false;
@@ -333,8 +463,7 @@ fn ends_operand(scan: Scan*, p: int64) -> bool {
 fn starts_operand(scan: Scan*, n: int64) -> bool {
   if (has_kind(scan, n, T_IDENT)) {
     return is_word(scan, n, "new") ||
-           (!is_keyword_text(text_of(scan, n)) &&
-            !is_builtin_type_text(text_of(scan, n)));
+           (!is_keyword(scan, n) && !is_type_word(scan, n));
   }
   return is_literal(scan, n) || is_punct(scan, n, "(-+*&!~");
 }
@@ -354,7 +483,8 @@ fn expects_operand(scan: Scan*, p: int64) -> bool {
 fn in_type_position(scan: Scan*, star: int64) -> bool {
   var j: int64 = star - 1;
   while (j >= 0) {
-    if (is_punct(scan, j, ":") || is_punct_pair(scan, j, "->")) {
+    if (is_punct(scan, j, ":") ||
+        (is_punct_pair(scan, j, "->") && is_signature_arrow(scan, j))) {
       return true;
     }
     if ((!is_type_token(scan, j) && !is_punct(scan, j, "<>")) ||
@@ -397,9 +527,12 @@ fn is_pointer_star(scan: Scan*, k: int64) -> bool {
     return false;
   }
 
-  return after >= scan->count || scan->tok[after].nl > 0 ||
-         tok_is_comment(&scan->tok[after]) ||
-         is_punct(scan, after, ",);=>{{]");
+  if (after < scan->count && scan->tok[after].nl == 0 &&
+      !tok_is_comment(&scan->tok[after])) {
+    return is_punct(scan, after, ",);=>{{]");
+  }
+
+  return in_type_position(scan, first);
 }
 
 fn sign_role(scan: Scan*, k: int64) -> int32 {
@@ -410,6 +543,11 @@ fn sign_role(scan: Scan*, k: int64) -> int32 {
     return ROLE_POINTER;
   }
   if (k == 0 || scan->tok[k].nl > 0 || p < 0 || n < 0) {
+    return ROLE_UNCLEAR;
+  }
+  if (is_punct(scan, k, "+-") &&
+      (closes_condition(scan, p) ||
+       is_word(scan, prev_code(scan, p), "break"))) {
     return ROLE_UNCLEAR;
   }
   if (ends_operand(scan, p) && starts_operand(scan, n)) {
@@ -479,7 +617,8 @@ fn gap_before_separator(scan: Scan*, i: int64) -> int32 {
 }
 
 fn gap_after_separator(scan: Scan*, i: int64) -> int32 {
-  return if (is_punct(scan, i - 1, ",;")) G_ONE else -1;
+  return if (is_punct(scan, i - 1, ",;") && !is_punct(scan, i, ")]")) G_ONE
+         else -1;
 }
 
 fn gap_inside_brackets(scan: Scan*, i: int64) -> int32 {
@@ -519,6 +658,11 @@ fn is_plain_colon(scan: Scan*, k: int64) -> bool {
 }
 
 fn gap_at_colon(scan: Scan*, i: int64) -> int32 {
+  if (is_punct(scan, i - 1, ":") && is_punct(scan, i, "=") &&
+      touches(scan, i - 1, i)) {
+    return G_KEEP;
+  }
+
   var k: int64 = i - 1;
   var decision: int32 = G_ONE;
   if (is_punct(scan, i, ":")) {
@@ -531,12 +675,45 @@ fn gap_at_colon(scan: Scan*, i: int64) -> int32 {
   return if (is_plain_colon(scan, k)) decision else G_KEEP;
 }
 
+// the = of ..= touches the .. before it
+fn is_inclusive_equals(scan: Scan*, k: int64) -> bool {
+  return is_punct(scan, k, "=") && is_punct_pair(scan, k - 1, "..") &&
+         touches(scan, k - 1, k);
+}
+
+fn gap_at_inclusive_range(scan: Scan*, i: int64) -> int32 {
+  if (is_inclusive_equals(scan, i)) {
+    return G_NONE;
+  }
+  return if (is_inclusive_equals(scan, i - 1)) G_KEEP else -1;
+}
+
 fn gap_at_binary_operator(scan: Scan*, i: int64) -> int32 {
+  if (is_punct(scan, i - 1, "=") && is_punct(scan, i, ">") &&
+      touches(scan, i - 1, i)) {
+    return G_KEEP;
+  }
+
+  var inclusive: int32 = gap_at_inclusive_range(scan, i);
+  if (inclusive >= 0) {
+    return inclusive;
+  }
   return if (is_binary_only(scan, i - 1) || is_binary_only(scan, i) ||
              starts_shift(scan, i) || starts_shift(scan, i - 2)) G_ONE else -1;
 }
 
+fn is_decorator_bang(scan: Scan*, k: int64) -> bool {
+  return is_punct(scan, k, "!") && has_kind(scan, k - 1, T_IDENT) &&
+         touches(scan, k - 1, k) && is_punct(scan, k - 2, "@");
+}
+
 fn gap_after_not(scan: Scan*, i: int64) -> int32 {
+  if (is_decorator_bang(scan, i)) {
+    return G_NONE;
+  }
+  if (is_decorator_bang(scan, i - 1)) {
+    return G_KEEP;
+  }
   return if (is_punct(scan, i - 1, "!~")) G_NONE else -1;
 }
 
@@ -642,7 +819,7 @@ fn gap_before_open(scan: Scan*, i: int64) -> int32 {
   if (!is_punct(scan, i, "([")) {
     return -1;
   }
-  if (closes_condition(scan, i - 1) ||
+  if (closes_condition(scan, i - 1) || has_mark(scan, i - 1, MARK_FOR_IN) ||
       is_word_in(scan, i - 1, SPACE_BEFORE_PAREN_1) ||
       is_word_in(scan, i - 1, SPACE_BEFORE_PAREN_2)) {
     return G_ONE;
@@ -687,9 +864,20 @@ fn gap_after_close_brace(scan: Scan*, i: int64) -> int32 {
          else -1;
 }
 
+fn is_plain_word(scan: Scan*, k: int64) -> bool {
+  return has_kind(scan, k, T_IDENT) && !is_keyword(scan, k) &&
+         !is_word_in(scan, k, "as from");
+}
+
 fn gap_between_words(scan: Scan*, i: int64) -> int32 {
   var left_name: bool = has_kind(scan, i - 1, T_IDENT);
   var right_name: bool = has_kind(scan, i, T_IDENT);
+  if (touches(scan, i - 1, i) &&
+      ((is_plain_word(scan, i - 1) && is_literal(scan, i)) ||
+       (is_literal(scan, i - 1) && is_plain_word(scan, i)))) {
+    return G_KEEP;
+  }
+
   return if ((left_name && (is_keyword(scan, i - 1) || right_name ||
                             is_literal(scan, i))) ||
              (right_name && is_literal(scan, i - 1))) G_ONE else -1;

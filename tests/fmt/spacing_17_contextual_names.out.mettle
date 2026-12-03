@@ -1,0 +1,32 @@
+fn pick(kernel: int64[], type: int64[], true: int64) -> int64 {
+  var a: int64 = kernel[1];
+  var b: int64 = type.length;
+  var c: int64 = true * 2;
+  return a + b + c;
+}
+
+fn bits(bool: int64, char: int64, x: int64) -> int64 {
+  var a: int64 = bool + 1;
+  var b: int64 = char - 1;
+  var c: int64 = x * bool;
+  var d: int64 = char * 2;
+  var e: int64 = -bool;
+  var f: int64 = x & char;
+  var g: int32 = (int32)bool;
+  if (bool < x) { a = a + 1; }
+  char = 3;
+  return a + b + c + d + e + f + g + char;
+}
+
+fn raw(cstring: int64, rawptr: int64, x: int64) -> int64 {
+  var a: int64 = cstring + rawptr;
+  var b: int64 = x * rawptr;
+  var c: int64 = cstring - 1;
+  var d: int64 = rawptr * cstring;
+  return a + b + c + d;
+}
+
+fn main() -> int32 {
+  var data: int64[3] = [1, 2, 3];
+  return (int32)(pick(data, data, 1) + bits(1, 2, 3) + raw(4, 5, 6));
+}

@@ -1,0 +1,53 @@
+import "std/mem";
+
+struct Reg { value: uint32; }
+
+fn main() -> int32 {
+  var buf: uint8[16];
+  var h: int64 = 2;
+  var addr: uint64 = 0;
+  var mask: uint64 = 255;
+  var a: uint64 = 7;
+  var x: uint64 = 3;
+  var y: uint64 = 4;
+  var volatile: uint64 = 5;
+  var p: uint8* = &buf[0];
+
+  var w: volatile uint64* = (volatile uint64*)  &buf[h];
+  var v: volatile uint64* = (volatile uint64*) & buf[h];
+  var u: volatile uint64* = (volatile uint64*)&buf[h];
+  var q: volatile uint32* = (volatile uint32*)  p;
+  var r: volatile uint32* = (volatile uint32*)p;
+  var s: volatile uint8* = (volatile uint8*) -1;
+  var t: volatile uint8* = (volatile uint8*)- 1;
+  var g: volatile Reg* = (volatile Reg*)  p;
+  *(volatile uint32*)  addr = 1;
+  var k: uint64 = (uint64)(volatile uint64*)&x;
+  var l: uint64 = (uint64) (volatile uint64*)  & x;
+
+  var m: uint64 = (a)&mask;
+  var n: uint64 = (x + y)   &   mask;
+  var o: uint64 = (x+y)&mask;
+  var z: uint64 = (volatile)&mask;
+  return 0;
+}
+
+kernel(block = 8) cp(x: float32 global*, y: float32 global*) {
+  y[thread.x] = x[thread.x];
+}
+
+fn launch() -> int32 {
+  var a: float32[8];
+  var b: float32[8];
+  dispatch cp[grid: (1, 1, 1), block: (8, 1, 1)]((float32 global*)  & a[0], (float32 global*)&b[0]);
+  return 0;
+}
+
+fn bytes() -> int64 {
+  var raw: int64 = 0;
+  var src: int64 = 5;
+  var rows: int32[4] = [1, 2, 3, 4];
+  memcpy((void*) &raw, (void*)  & src, 8);
+  var row: (int32[2])* = ((int32[2])*) &rows[2];
+  return raw + (int64)(*row)[1];
+}

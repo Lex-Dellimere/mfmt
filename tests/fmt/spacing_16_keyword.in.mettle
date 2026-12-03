@@ -17,3 +17,12 @@ fn main() -> int32 {
   println("done");
   return  total(p);
 }
+
+fn index_of(xs: int32[], want: int32) -> int32 {
+  var at = for i in 0..xs.length {
+    if (xs[i] == want) { break(int32)i; }
+  } else {
+    -1
+  };
+  return at;
+}
